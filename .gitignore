@@ -1,0 +1,5 @@
+work/
+out/
+repo/x86_64/*
+!repo/x86_64/.gitkeep
+*.log

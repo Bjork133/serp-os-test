@@ -1,0 +1,6 @@
+QWidget { background: #1C1B1F; color: #E6E1E5; font-family: "Iosevka Nerd Font"; }
+QPushButton { background: #4A4458; color: #E6E1E5; border-radius: 12px; padding: 8px 18px; }
+QPushButton:hover { background: #D0BCFF; color: #1C1B1F; }
+QLineEdit, QComboBox, QSpinBox { background: #2B2930; border: 1px solid #4A4458; border-radius: 8px; padding: 4px; }
+QProgressBar { border-radius: 6px; background: #2B2930; }
+QProgressBar::chunk { background: #D0BCFF; border-radius: 6px; }

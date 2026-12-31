@@ -1,0 +1,42 @@
+# --- SerpOS: композиторы (все пять — выбор в установщике) ---
+hyprland
+niri
+sway
+mangowc
+umbriel
+# --- оболочка ---
+serpantinum
+quickshell
+# --- установщик и live-сессия ---
+calamares
+cage
+# --- графика/логин ---
+sddm
+qt6-declarative
+qt6-svg
+qt6ct
+weston
+adw-gtk3
+adwaita-icon-theme
+ttf-iosevka-nerd
+noto-fonts
+# --- окружение ---
+kitty
+cava
+fastfetch
+jq
+pipewire
+pipewire-pulse
+wireplumber
+networkmanager
+bluez
+bluez-utils
+xdg-desktop-portal
+xdg-desktop-portal-gtk
+xdg-desktop-portal-hyprland
+xdg-desktop-portal-wlr
+xorg-xwayland
+# --- загрузчик целевой системы ---
+grub
+efibootmgr
+os-prober

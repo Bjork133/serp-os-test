@@ -1,0 +1,92 @@
+#!/bin/bash
+# Настройка SerpOS после unpackfs. Запускается в chroot целевой системы.
+set -euo pipefail
+comp="${1:?compositor id required}"
+user="${2:?username required}"
+
+share=/usr/share/serpantinum
+home=$(getent passwd "$user" | cut -d: -f6)
+cfg="$home/.config"
+mkdir -p "$cfg"
+
+# 1. Конфиг выбранного композитора (TODO: сверь имена каталогов: ls $share/config)
+case "$comp" in
+  hyprland) compdir="hyprland" ;;
+  niri)     compdir="niri" ;;
+  sway)     compdir="sway" ;;
+  mango)    compdir="mango" ;;
+  umbriel)  compdir="umbriel" ;;
+  *) echo "Unknown compositor: $comp"; exit 1 ;;
+esac
+cp -a "$share/config/$compdir/." "$cfg/"
+
+# 2. Kitty, Cava, Fastfetch
+for app in kitty cava fastfetch; do
+  [ -d "$share/config/$app" ] && cp -a "$share/config/$app" "$cfg/"
+done
+
+# 3. Обои
+wallpapers="$home/Pictures/wallpapers"
+mkdir -p "$wallpapers"
+cp -a "$share/wallpapers/." "$wallpapers/" 2>/dev/null || true
+
+# 4. settings.json (merge из документации)
+settings="$cfg/serpantinum/settings.json"
+mkdir -p "$cfg/serpantinum"
+[ -s "$settings" ] || echo '{}' > "$settings"
+jq -s --arg wp "$wallpapers" '(.[0] * .[1]) * {wallpaperDir: $wp}' \
+  "$share/config/serpantinum/settings.json" "$settings" > "$settings.tmp" \
+  && mv "$settings.tmp" "$settings"
+
+# 5. Qt
+mkdir -p "$cfg/qt6ct" "$cfg/environment.d"
+[ -f "$cfg/qt6ct/qt6ct.conf" ] || printf '[Appearance]\nicon_theme=Adwaita\n' > "$cfg/qt6ct/qt6ct.conf"
+printf 'QT_QPA_PLATFORMTHEME=qt6ct\n' > "$cfg/environment.d/serpantinum-qt.conf"
+
+# 6. SDDM: material-you + Wayland greeter
+mkdir -p /etc/sddm.conf.d
+cat > /etc/sddm.conf.d/10-material-you.conf <<'CONF'
+[Theme]
+Current=material-you
+ThemeDir=/usr/share/sddm/themes
+
+[General]
+DisplayServer=wayland
+InputMethod=
+
+[Wayland]
+CompositorCommand=weston --shell=kiosk
+CONF
+
+# 7. Дефолтная сессия = выбранный композитор
+session="${comp}.desktop"
+[ -f "/usr/share/wayland-sessions/$session" ] || session=$(ls /usr/share/wayland-sessions | grep -i "$comp" | head -n1)
+mkdir -p /var/lib/sddm
+cat > /var/lib/sddm/state.conf <<STATE
+[Last]
+Session=$session
+User=$user
+STATE
+
+# 8. Сервисы (TODO: сверь имена юнитов)
+systemctl enable sddm NetworkManager bluetooth
+for unit in $(ls /usr/lib/systemd/system 2>/dev/null | grep -i '^serpantinum' || true); do
+  systemctl enable "$unit"
+done
+for unit in $(ls /usr/lib/systemd/user 2>/dev/null | grep -i serpantinum || true); do
+  systemctl --global enable "$unit"
+done
+
+# 9. Права
+chown -R "$user:" "$cfg" "$home/Pictures"
+
+# 10. Уборка live-артефактов
+rm -f /etc/systemd/system/getty@tty1.service.d/autologin.conf
+rm -f /root/.zprofile
+pacman -Rns --noconfirm calamares cage 2>/dev/null || true
+rm -rf /etc/calamares /usr/share/calamares
+# страховка: вычистить build-репо с file://, если он просочился в целевую систему
+sed -i '/^\[serpos\]/,+2d' /etc/pacman.conf
+# онлайн-репо включишь после хостинга (GitHub Pages и т.п.)
+rm -f /usr/local/sbin/serp-postinstall
+exit 0

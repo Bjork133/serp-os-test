@@ -1,0 +1,22 @@
+---
+componentName: serpos
+welcomeStyleCalamares: true
+strings:
+  productName: "SerpOS"
+  shortProductName: "SerpOS"
+  version: "0.1"
+  shortVersion: "0.1"
+  versionedName: "SerpOS 0.1"
+  shortVersionedName: "SerpOS 0.1"
+  bootloaderEntryName: "SerpOS"
+images:
+  productLogo: "logo.png"
+  productIcon: "icon.png"
+  productWelcome: "welcome.png"
+slideshow: "show.qml"
+slideshowAPI: 2
+style:
+  SidebarBackground: "#1C1B1F"
+  SidebarText: "#E6E1E5"
+  SidebarTextCurrent: "#D0BCFF"
+  SidebarBackgroundCurrent: "#4A4458"

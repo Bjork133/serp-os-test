@@ -1,0 +1,3 @@
+[serpos]
+SigLevel = Optional TrustAll
+Server = file://@REPO_PATH@
