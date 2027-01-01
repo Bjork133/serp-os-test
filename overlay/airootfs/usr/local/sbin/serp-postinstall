@@ -1,5 +1,5 @@
 #!/bin/bash
-# Настройка SerpOS после unpackfs. Запускается в chroot целевой системы.
+# Настройка SerpOS после unpackfs. Запускается Calamares в chroot целевой системы.
 set -euo pipefail
 comp="${1:?compositor id required}"
 user="${2:?username required}"
@@ -9,41 +9,56 @@ home=$(getent passwd "$user" | cut -d: -f6)
 cfg="$home/.config"
 mkdir -p "$cfg"
 
-# 1. Конфиг выбранного композитора (TODO: сверь имена каталогов: ls $share/config)
+# --- 1. Конфиг композитора: $share/compositors/<comp> -> ~/.config/<target> ---
 case "$comp" in
-  hyprland) compdir="hyprland" ;;
-  niri)     compdir="niri" ;;
-  sway)     compdir="sway" ;;
-  mango)    compdir="mango" ;;
-  umbriel)  compdir="umbriel" ;;
-  *) echo "Unknown compositor: $comp"; exit 1 ;;
+  hyprland) target="hypr" ;;
+  niri)     target="niri" ;;
+  sway)     target="sway" ;;
+  mango)    target="mango" ;;
+  umbriel)  target="umbriel" ;;
+  *) echo "!! Неизвестный композитор: $comp" >&2; exit 1 ;;
 esac
-cp -a "$share/config/$compdir/." "$cfg/"
 
-# 2. Kitty, Cava, Fastfetch
+src="$share/compositors/$comp"
+if [ ! -d "$src" ]; then
+  echo "!! Нет конфигов для '$comp' в пакете. Доступно:" >&2
+  ls "$share/compositors" >&2
+  exit 1
+fi
+mkdir -p "$cfg/$target"
+cp -a "$src/." "$cfg/$target/"
+echo "==> Конфиг $comp -> $cfg/$target"
+
+# --- 2. Kitty, Cava, Fastfetch ---
 for app in kitty cava fastfetch; do
-  [ -d "$share/config/$app" ] && cp -a "$share/config/$app" "$cfg/"
+  if [ -d "$share/config/$app" ]; then
+    mkdir -p "$cfg/$app"
+    cp -a "$share/config/$app/." "$cfg/$app/"
+  fi
 done
 
-# 3. Обои
+# --- 3. Обои (набор SerpOS из образа) ---
 wallpapers="$home/Pictures/wallpapers"
 mkdir -p "$wallpapers"
-cp -a "$share/wallpapers/." "$wallpapers/" 2>/dev/null || true
+if [ -d /usr/share/backgrounds/serpos ]; then
+  cp -a /usr/share/backgrounds/serpos/. "$wallpapers/"
+fi
 
-# 4. settings.json (merge из документации)
+# --- 4. settings.json: merge дефолтов + путь к обоям ---
 settings="$cfg/serpantinum/settings.json"
 mkdir -p "$cfg/serpantinum"
 [ -s "$settings" ] || echo '{}' > "$settings"
 jq -s --arg wp "$wallpapers" '(.[0] * .[1]) * {wallpaperDir: $wp}' \
   "$share/config/serpantinum/settings.json" "$settings" > "$settings.tmp" \
   && mv "$settings.tmp" "$settings"
+# location.sh --refresh не запускаем: нужна сеть, оболочка обновит при первом старте
 
-# 5. Qt
+# --- 5. Qt: иконки и platformtheme ---
 mkdir -p "$cfg/qt6ct" "$cfg/environment.d"
 [ -f "$cfg/qt6ct/qt6ct.conf" ] || printf '[Appearance]\nicon_theme=Adwaita\n' > "$cfg/qt6ct/qt6ct.conf"
 printf 'QT_QPA_PLATFORMTHEME=qt6ct\n' > "$cfg/environment.d/serpantinum-qt.conf"
 
-# 6. SDDM: material-you + Wayland greeter
+# --- 6. SDDM: тема material-you + Wayland greeter ---
 mkdir -p /etc/sddm.conf.d
 cat > /etc/sddm.conf.d/10-material-you.conf <<'CONF'
 [Theme]
@@ -58,9 +73,13 @@ InputMethod=
 CompositorCommand=weston --shell=kiosk
 CONF
 
-# 7. Дефолтная сессия = выбранный композитор
+# --- 7. Сессия по умолчанию = выбранный композитор ---
 session="${comp}.desktop"
-[ -f "/usr/share/wayland-sessions/$session" ] || session=$(ls /usr/share/wayland-sessions | grep -i "$comp" | head -n1)
+if [ ! -f "/usr/share/wayland-sessions/$session" ]; then
+  echo "!! Нет сессии $session. Доступно:" >&2
+  ls /usr/share/wayland-sessions >&2
+  exit 1
+fi
 mkdir -p /var/lib/sddm
 cat > /var/lib/sddm/state.conf <<STATE
 [Last]
@@ -68,25 +87,18 @@ Session=$session
 User=$user
 STATE
 
-# 8. Сервисы (TODO: сверь имена юнитов)
+# --- 8. Сервисы (оболочка стартует из autostart конфига композитора) ---
 systemctl enable sddm NetworkManager bluetooth
-for unit in $(ls /usr/lib/systemd/system 2>/dev/null | grep -i '^serpantinum' || true); do
-  systemctl enable "$unit"
-done
-for unit in $(ls /usr/lib/systemd/user 2>/dev/null | grep -i serpantinum || true); do
-  systemctl --global enable "$unit"
-done
 
-# 9. Права
+# --- 9. Права ---
 chown -R "$user:" "$cfg" "$home/Pictures"
 
-# 10. Уборка live-артефактов
+# --- 10. Уборка live-артефактов ---
 rm -f /etc/systemd/system/getty@tty1.service.d/autologin.conf
 rm -f /root/.zprofile
 pacman -Rns --noconfirm calamares cage 2>/dev/null || true
 rm -rf /etc/calamares /usr/share/calamares
-# страховка: вычистить build-репо с file://, если он просочился в целевую систему
+# страховка: вычистить build-репо с file://, если просочился в целевую систему
 sed -i '/^\[serpos\]/,+2d' /etc/pacman.conf
-# онлайн-репо включишь после хостинга (GitHub Pages и т.п.)
 rm -f /usr/local/sbin/serp-postinstall
 exit 0
