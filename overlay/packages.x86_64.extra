@@ -2,8 +2,8 @@
 hyprland
 niri
 sway
-mangowc
-umbriel
+mangowm-git
+umbriel-git
 # --- оболочка ---
 serpantinum
 quickshell
@@ -16,7 +16,7 @@ qt6-declarative
 qt6-svg
 qt6ct
 weston
-adw-gtk3
+adw-gtk-theme
 adwaita-icon-theme
 ttf-iosevka-nerd
 noto-fonts
@@ -35,6 +35,8 @@ xdg-desktop-portal
 xdg-desktop-portal-gtk
 xdg-desktop-portal-hyprland
 xdg-desktop-portal-wlr
+xdg-desktop-portal-umbriel-git
+xdg-desktop-portal-umbriel-git
 xorg-xwayland
 # --- загрузчик целевой системы ---
 grub
