@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Сборка пакетов SerpOS в локальный репозиторий repo/x86_64.
-# Запускать от ОБЫЧНОГО пользователя. Идемпотентен.
-# FORCE=1 — пересобрать всё, даже уже лежащее в репо.
+# Сборка пакетов в локальный репозиторий SerpOS. Запускать от ОБЫЧНОГО пользователя.
+# Идемпотентен. Пересобрать всё: FORCE=1.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -9,15 +8,24 @@ REPO="$ROOT/repo/x86_64"
 BUILD="$ROOT/work/aur"
 mkdir -p "$REPO" "$BUILD"
 
+# --- проверки хоста ---
 if (( EUID == 0 )); then
-  echo "!! Запусти от обычного пользователя, не через sudo/root." >&2
+  echo "!! Запускай от обычного пользователя, не через sudo/root." >&2
   exit 1
 fi
 for tool in makepkg git repo-add; do
   command -v "$tool" >/dev/null || {
-    echo "!! Нет $tool: sudo pacman -S --needed base-devel git" >&2; exit 1; }
+    echo "!! Нет $tool: sudo pacman -S --needed base-devel git" >&2
+    exit 1
+  }
 done
+# модули выбора пакетов в calamares собираются только с AppStream-Qt
+if ! pacman -Q appstream-qt >/dev/null 2>&1; then
+  echo "!! Нужен пакет: sudo pacman -S --needed appstream-qt" >&2
+  exit 1
+fi
 
+# --- хелперы ---
 clone_or_update() {
   local pkg="$1" url="$2"
   if [ -d "$BUILD/$pkg/.git" ]; then
@@ -37,17 +45,23 @@ publish() { # $1 = каталог сборки, $2 = имя пакета
 
 in_repo() { compgen -G "$REPO/$1-"*.pkg.tar.zst >/dev/null; }
 
-# Из AUR: calamares (нет в официальных репо!), композиторы и портал umbriel.
+# AUR: calamares (нет в офиц. репо), композиторы, порталы.
 # Порядок важен: портал до umbriel. -sfi ставит на хост, чтобы следующий
 # makepkg -s видел AUR-зависимость установленной.
 for pkg in calamares mangowm-git xdg-desktop-portal-umbriel-git umbriel-git; do
   if [ "${FORCE:-0}" != 1 ] && in_repo "$pkg"; then
-    echo "==> [AUR] $pkg уже в репо — пропуск (FORCE=1 для пересборки)"
+    echo "==> [AUR] $pkg уже в репо — пропуск (пересобрать: FORCE=1)"
     continue
   fi
   echo "==> [AUR] $pkg"
   clone_or_update "$pkg" "https://aur.archlinux.org/$pkg.git"
   rm -f "$BUILD/$pkg"/*.pkg.tar.zst
+  if [ "$pkg" = calamares ]; then
+    # вырезать модули выбора пакетов из списка пропуска
+    sed -i -E "s/['\"]packagechooserq?['\"][[:space:]]*//g" "$BUILD/$pkg/PKGBUILD"
+    # убить кэш CMake, иначе WITH_APPSTREAM останется выключенным
+    rm -rf "$BUILD/$pkg/src" "$BUILD/$pkg/pkg" "$BUILD/$pkg/build"
+  fi
   (cd "$BUILD/$pkg" && makepkg -sfi --noconfirm)
   publish "$BUILD/$pkg" "$pkg"
 done
